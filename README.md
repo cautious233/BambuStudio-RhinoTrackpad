@@ -1,7 +1,7 @@
 ![image](https://user-images.githubusercontent.com/106916061/179006347-497d24c0-9bd6-45b7-8c49-d5cc8ecfe5d7.png)
 # Rhino-style trackpad navigation for Bambu Studio on macOS
 
-Community build based on Bambu Studio **2.9.1.70**. [Download the macOS build](https://github.com/cautious233/BambuStudio-RhinoTrackpad/releases). The feature is enabled by default. Toggle it under **Preferences → 3D Settings → Mouse Settings → Rhino-style trackpad navigation**.
+Community build based on Bambu Studio **2.9.2.62**. [Download the macOS build](https://github.com/cautious233/BambuStudio-RhinoTrackpad/releases). The feature is enabled by default. Toggle it under **Preferences → 3D Settings → Mouse Settings → Rhino-style trackpad navigation**.
 
 | In the Prepare or Preview viewport | Gesture |
 | --- | --- |
@@ -12,7 +12,7 @@ Community build based on Bambu Studio **2.9.1.70**. [Download the macOS build](h
 
 Ordinary mouse buttons and the scroll wheel use Studio’s usual controls. The app detects trackpad contact per gesture using AppKit. Precise scrolling devices that do not report trackpad contact use the stock mapping. Camera motion stops when the fingers lift. The feature uses the existing Bambu Studio preferences and recent-projects directory.
 
-**中文**　默认启用。可在「偏好设置 → 3D 设置 → 鼠标设置」中切换「Rhino 风格触控板导航」。准备和预览视图中双指滑动环绕模型，按住 Shift 平移，捏合缩放。在标准正交视图中，双指滑动平移。鼠标可随时接着使用。
+**中文**　默认启用。可在「偏好设置 → 3D 设置 → 鼠标设置」中切换「Rhino 风格触控板导航」。准备和预览视图中双指滑动环绕模型，按住 Shift 平移，捏合缩放。在标准正交视图中，双指滑动平移。捏合后可直接双指滑动，鼠标也可随时接着使用。
 
 The downloadable build targets Apple Silicon and macOS 13 or later. Quit Bambu Studio after saving open projects, then copy the app from the disk image to Applications. The community build is ad-hoc signed. macOS may ask you to approve it under Privacy & Security. Recent projects, personal presets and preferences use the existing Bambu Studio data directory.
 

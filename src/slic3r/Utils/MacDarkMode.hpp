@@ -25,6 +25,8 @@ void WKWebView_clearBambulabTokenCookies();
 void WKWebView_setCrashHandler(void* web, void (*callback)(void*), void* context);
 void set_tag_when_enter_full_screen(bool isfullscreen);
 void set_title_colour_after_set_title(void * window);
+void observeMacTrackpadContacts(void *view);
+bool hasMacTrackpadContacts(void *view);
 MacScrollInput currentMacScroll();
 void openFolderForFile(wxString const & file);
 void StaticGroup_layoutBadge(void * group, void * badge);

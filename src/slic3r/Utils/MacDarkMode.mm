@@ -447,7 +447,48 @@ bool addObserver = false;
 
 @end
 
+// Observe indirect contacts without claiming the gesture from wx's zoom and
+// rotation recognizers. AppKit delivers the raw touch callbacks separately
+// from scrollWheel:, whose NSEvent cannot reliably be queried for touches.
+@interface BBLTrackpadContacts : NSGestureRecognizer
+@property(nonatomic) BOOL twoFingers;
+@end
+
+@implementation BBLTrackpadContacts
+- (void)updateContacts:(NSEvent *)event
+{
+    self.twoFingers = [event touchesMatchingPhase:NSTouchPhaseTouching inView:self.view].count >= 2;
+}
+- (void)touchesBeganWithEvent:(NSEvent *)event { [self updateContacts:event]; }
+- (void)touchesMovedWithEvent:(NSEvent *)event { [self updateContacts:event]; }
+- (void)touchesEndedWithEvent:(NSEvent *)event { [self updateContacts:event]; }
+- (void)touchesCancelledWithEvent:(NSEvent *)event { self.twoFingers = NO; }
+- (void)reset { [super reset]; self.twoFingers = NO; }
+- (BOOL)canPreventGestureRecognizer:(NSGestureRecognizer *)other { return NO; }
+- (BOOL)canBePreventedByGestureRecognizer:(NSGestureRecognizer *)other { return NO; }
+@end
+
 namespace Slic3r::GUI {
+
+static char trackpadContactsKey;
+
+void observeMacTrackpadContacts(void *handle)
+{
+    NSView *view = (NSView *)handle;
+    if (objc_getAssociatedObject(view, &trackpadContactsKey))
+        return;
+    BBLTrackpadContacts *contacts = [[BBLTrackpadContacts alloc] initWithTarget:nil action:NULL];
+    contacts.allowedTouchTypes = NSTouchTypeMaskIndirect;
+    [view addGestureRecognizer:contacts];
+    objc_setAssociatedObject(view, &trackpadContactsKey, contacts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [contacts release];
+}
+
+bool hasMacTrackpadContacts(void *handle)
+{
+    BBLTrackpadContacts *contacts = objc_getAssociatedObject((NSView *)handle, &trackpadContactsKey);
+    return contacts.twoFingers;
+}
 
 // wxWidgets dispatches the wheel event synchronously, but keeps only its
 // dominant axis and rounds it. Read the original two-dimensional AppKit data.

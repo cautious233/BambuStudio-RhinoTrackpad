@@ -4602,6 +4602,9 @@ void GLCanvas3D::bind_event_handlers()
         m_canvas->Bind(wxEVT_GESTURE_ZOOM, &GLCanvas3D::on_gesture, this);
         m_canvas->Bind(wxEVT_GESTURE_ROTATE, &GLCanvas3D::on_gesture, this);
         m_canvas->EnableTouchEvents(wxTOUCH_ZOOM_GESTURE | wxTOUCH_ROTATE_GESTURE);
+#ifdef __WXOSX__
+        observeMacTrackpadContacts(m_canvas->GetHandle());
+#endif
     }
 }
 
@@ -5479,7 +5482,8 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
 
 #ifdef __WXOSX__
     const MacScrollInput scroll = currentMacScroll();
-    const auto action = m_trackpad_sequence.route(scroll.precise, scroll.phase, scroll.momentum);
+    const auto action = m_trackpad_sequence.route(scroll.precise, scroll.phase, scroll.momentum,
+                                                 hasMacTrackpadContacts(m_canvas->GetHandle()));
     if (action == MacTrackpadSequence::Action::Ignore)
         return;
     if (action == MacTrackpadSequence::Action::Navigate)
@@ -5526,7 +5530,7 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
                        wxGetApp().app_config->get_bool("rhino_trackpad_navigation");
     if (rhino && action == MacTrackpadSequence::Action::Navigate &&
         !evt.CmdDown() && !evt.ControlDown() && !evt.AltDown() &&
-        !evt.LeftIsDown() && !evt.RightIsDown() && !m_mouse.dragging) {
+        !evt.LeftIsDown() && !evt.RightIsDown()) {
         const double direction = scroll.inverted ? 1.0 : -1.0;
         navigate_trackpad(direction * scroll.dx, direction * scroll.dy, evt.ShiftDown());
         m_trackpad_sequence.set_handled(true);
@@ -5754,7 +5758,7 @@ void GLCanvas3D::navigate_trackpad(double dx, double dy, bool pan)
         camera.translate_world(units_per_point *
             (-dx * camera.get_dir_right() + dy * camera.get_dir_up()));
     } else {
-        const double radians_per_point = PI * TRACKBALLSIZE / 180.0;
+        const double radians_per_point = get_rotate_rad_per_px(1.f);
         const bool limit = current_printer_technology() != ptSLA;
         camera.recover_from_free_camera();
         if (const auto target = _get_camera_orbit_target())
@@ -5781,19 +5785,27 @@ void GLCanvas3D::on_gesture(wxGestureEvent &evt)
         const Vec3d &p1 = _mouse_to_3d(camera, {p.x - d.x, p.y - d.y}, &z);
         camera.set_target(camera.get_target() + p1 - p2);
     } else if (evt.GetEventType() == wxEVT_GESTURE_ZOOM) {
-        static float zoom_start = 1;
+#ifdef __WXOSX__
+        m_trackpad_sequence.note_pinch();
+#endif
         if (evt.IsGestureStart())
-            zoom_start = camera.get_zoom();
+            m_gesture_zoom_start = camera.get_zoom();
         float factor = static_cast<wxZoomGestureEvent&>(evt).GetZoomFactor();
         // Match the mouse-wheel preferences on Mac trackpad pinch.
         if (wxGetApp().app_config->get_bool("reverse_mouse_wheel_zoom"))
             factor = 1.f / std::max(factor, 1e-3f);
+#ifdef __WXOSX__
+        const wxPoint anchor = evt.GetPosition();
+        const double mx = anchor.x * get_scale();
+        const double my = anchor.y * get_scale();
+#else
         const double mx = m_mouse.position.x();
         const double my = m_mouse.position.y();
+#endif
         const Size cnv_size = get_canvas_size();
         if (mx < 0.f || my < 0.f || mx >= cnv_size.get_width() || my >= cnv_size.get_height())
             return;
-        _update_camera_zoom(zoom_start * factor, { (int)mx, (int)my });
+        _update_camera_zoom(m_gesture_zoom_start * factor, { (int)mx, (int)my });
     } else if (evt.GetEventType() == wxEVT_GESTURE_ROTATE) {
         bool rotate_limit = current_printer_technology() != ptSLA;
         static double last_rotate = 0;
@@ -5807,6 +5819,9 @@ void GLCanvas3D::on_gesture(wxGestureEvent &evt)
             camera.rotate_on_sphere(-rotate, 0, rotate_limit);
     }
     m_dirty = true;
+#ifdef __WXOSX__
+    _ensure_render_fallback_running();
+#endif
 }
 
 void GLCanvas3D::on_mouse(wxMouseEvent& evt)

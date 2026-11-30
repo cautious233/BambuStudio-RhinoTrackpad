@@ -1218,6 +1218,7 @@ public:
     void on_set_color_timer(wxTimerEvent& evt);
     void on_mouse(wxMouseEvent& evt);
     void on_gesture(wxGestureEvent& evt);
+    float m_gesture_zoom_start = 1.f;
 #ifdef __WXOSX__
     MacTrackpadSequence m_trackpad_sequence;
     void navigate_trackpad(double dx, double dy, bool pan);
