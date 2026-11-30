@@ -48,6 +48,12 @@ if (MSVC)
     endif ()
 endif ()
 
+if (APPLE)
+    # Keep the app portable when the build host has a Homebrew zstd dylib.
+    # The upstream macOS CI achieves the same result by uninstalling zstd.
+    set(_boost_mac_options -DBOOST_IOSTREAMS_ENABLE_ZSTD:BOOL=OFF)
+endif ()
+
 bambustudio_add_cmake_project(Boost
     URL "https://github.com/boostorg/boost/releases/download/boost-1.84.0/boost-1.84.0.tar.gz"
     URL_HASH SHA256=4d27e9efed0f6f152dc28db6430b9d3dfb40c0345da7342eaa5a987dde57bd95
@@ -57,6 +63,7 @@ bambustudio_add_cmake_project(Boost
         -DBOOST_EXCLUDE_LIBRARIES:STRING=contract|fiber|numpy|wave|test${_boost_ec_extra_excludes}
         -DBOOST_LOCALE_ENABLE_ICU:BOOL=OFF # do not link to libicu, breaks compatibility between distros
         -DBUILD_TESTING:BOOL=OFF
+        ${_boost_mac_options}
         "${_context_abi_line}"
         "${_context_arch_line}"
         "${_context_impl_line}"

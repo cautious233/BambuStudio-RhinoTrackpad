@@ -2,7 +2,9 @@
 #define slic3r_MacDarkMode_hpp_
 
 #include <wx/event.h>
+#ifdef __APPLE__
 #include "MacTrackpadSequence.hpp"
+#endif
 
 namespace Slic3r {
 namespace GUI {

@@ -14,7 +14,16 @@ Ordinary mouse buttons and the scroll wheel use Studio’s usual controls. The a
 
 **中文**　默认启用。可在「偏好设置 → 3D 设置 → 鼠标设置」中切换「Rhino 风格触控板导航」。准备和预览视图中双指滑动环绕模型，按住 Shift 平移，捏合缩放。在标准正交视图中，双指滑动平移。鼠标可随时接着使用。
 
-Build instructions are in [the upstream macOS guide](doc/How%20to%20build%20-%20Mac%20OS.md). The input routing regression test runs on macOS with `clang++ -std=c++17 tests/macos/trackpad_sequence.mm -framework AppKit -o /tmp/trackpad-sequence && /tmp/trackpad-sequence`.
+The downloadable build targets Apple Silicon and macOS 13 or later. Quit Bambu Studio after saving open projects, then copy the app from the disk image to Applications. The community build is ad-hoc signed. macOS may ask you to approve it under Privacy & Security. Recent projects, personal presets and preferences use the existing Bambu Studio data directory.
+
+To build from source on an Apple Silicon Mac, install the tools in the [upstream macOS guide](doc/How%20to%20build%20-%20Mac%20OS.md), then run these commands from the repository root.
+
+```sh
+./BuildMac.sh -d -a arm64 -t 13.0
+./BuildMac.sh -s -a arm64 -t 13.0
+clang++ -std=c++17 tests/macos/trackpad_sequence.mm -framework AppKit -o /tmp/trackpad-sequence
+/tmp/trackpad-sequence
+```
 
 # BambuStudio
 Bambu Studio is a cutting-edge, feature-rich slicing software.  

@@ -461,6 +461,7 @@ MacScrollInput currentMacScroll()
     switch (event.phase) {
     case NSEventPhaseMayBegin:  input.phase = MacScrollPhase::MayBegin; break;
     case NSEventPhaseBegan:     input.phase = MacScrollPhase::Began; break;
+    case NSEventPhaseStationary:
     case NSEventPhaseChanged:   input.phase = MacScrollPhase::Changed; break;
     case NSEventPhaseEnded:     input.phase = MacScrollPhase::Ended; break;
     case NSEventPhaseCancelled: input.phase = MacScrollPhase::Cancelled; break;
