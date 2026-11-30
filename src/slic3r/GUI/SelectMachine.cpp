@@ -1,3 +1,4 @@
+#include <wx/weakref.h>
 #include "SelectMachine.hpp"
 #include "MaterialItemHotend.hpp"
 #include "QueuePrintContext.hpp"
@@ -2064,6 +2065,11 @@ bool SelectMachineDialog::has_bowden_extuder(MachineObject* obj)
 
 void SelectMachineDialog::prepare(int print_plate_idx)
 {
+#ifdef __APPLE__
+    mcp_dialog_generation = std::chrono::steady_clock::now().time_since_epoch().count();
+    mcp_send_pending = false;
+#endif
+
     m_print_plate_idx = print_plate_idx;
 }
 
@@ -2563,6 +2569,37 @@ void SelectMachineDialog::on_reselect_dialog_btn_clicked(wxMouseEvent&)
     m_best_pos_dialog->Update(obj, best_pos_map, m_ams_mapping_result, text);
     m_best_pos_dialog->ShowModal();
 }
+
+#ifdef __APPLE__
+nlohmann::json SelectMachineDialog::mcp_print_plan() const
+{
+    nlohmann::json mapping = nlohmann::json::array();
+    for (const auto& f : m_ams_mapping_result)
+        mapping.push_back({{"filament", f.id}, {"type", f.type}, {"ams_id", f.ams_id}, {"slot_id", f.slot_id}, {"tray_id", f.tray_id}});
+    auto* manager = wxGetApp().getDeviceManager();
+    auto* target = manager ? manager->get_selected_machine() : nullptr;
+    const bool ready = IsEnabled() && !mcp_send_pending && !m_is_in_sending_mode &&
+        m_button_ensure->IsShownOnScreen() && m_button_ensure->IsEnabled() &&
+        target && target->get_dev_id()==m_printer_last_select;
+    return {{"open",true},{"generation",mcp_dialog_generation},{"device_id",m_printer_last_select},
+            {"plate",m_print_plate_idx+1},{"project",m_current_project_name.utf8_string()},
+            {"mapping",mapping},{"ready",ready},{"sending",m_is_in_sending_mode}};
+}
+
+void SelectMachineDialog::mcp_request_send(const nlohmann::json& expected)
+{
+    wxWeakRef<SelectMachineDialog> dialog(this);
+    mcp_send_pending = true;
+    wxGetApp().CallAfter([dialog, expected] {
+        if (!dialog || !dialog->mcp_send_pending) return;
+        dialog->mcp_send_pending = false;
+        if (!dialog->IsModal() || dialog->mcp_print_plan() != expected) return;
+        wxCommandEvent click(wxEVT_BUTTON);
+        click.SetEventObject(dialog->m_button_ensure);
+        dialog->on_ok_btn(click);
+    });
+}
+#endif
 
 void SelectMachineDialog::on_ok_btn(wxCommandEvent &event)
 {

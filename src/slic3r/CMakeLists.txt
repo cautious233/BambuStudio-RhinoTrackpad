@@ -807,6 +807,8 @@ endif ()
 if (APPLE)
     list(APPEND SLIC3R_GUI_SOURCES
             Utils/RetinaHelperImpl.mm
+            GUI/StudioMcp.cpp
+            GUI/StudioMcpTools.cpp
             Utils/MacDarkMode.mm
             Utils/MacUtils.mm
             Utils/MacUtils.hpp

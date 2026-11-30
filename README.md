@@ -25,6 +25,29 @@ clang++ -std=c++17 tests/macos/trackpad_sequence.mm -framework AppKit -o /tmp/tr
 /tmp/trackpad-sequence
 ```
 
+## Local device MCP for macOS
+
+此社区版随应用提供 `bambu_studio` MCP。打开 Bambu Studio 并按平时的方式连接网络插件后，在 Codex 中注册一次即可使用。其他支持 stdio 的客户端也可使用相同的 Python 命令和脚本路径。
+
+```sh
+codex mcp add bambu_studio -- /usr/bin/python3 /Applications/BambuStudio.app/Contents/Resources/mcp/bambu_studio.py
+```
+
+| 功能 | MCP 工具 |
+| --- | --- |
+| 查看设备、选中打印机、修改绑定设备名称 | `list_printers`, `select_printer`, `rename_printer` |
+| 查看耗材库存、从云端刷新、修改备注、单色和净重 | `list_spools`, `refresh_spools`, `update_spool` |
+| 读取 AMS 和外置槽位、查看可用耗材预设、更改第三方槽位的材质和颜色 | `list_ams`, `list_filament_presets`, `update_ams_slot` |
+| 查看连接、温度、进度、层数和剩余时间 | `device_status`, `print_job` |
+| 查询云端打印历史，暂停、继续或取消指定的当前任务 | `print_history`, `control_print_job` |
+| 打开当前切片盘的发送窗口、读取实际目标和 AMS 映射、提交打印 | `open_print_dialog`, `print_dialog_status`, `submit_print_job` |
+
+macOS 的云端库存功能需要在 Studio 偏好设置中启用「耗材管理」并重启。
+
+先用 `list_printers` 找到设备并选中，再读取实时槽位和任务。云库存编辑会排队同步，可通过 `list_spools` 读回。要打印当前盘，请将 `print_dialog_status` 返回的就绪方案传给 `submit_print_job`。Studio 继续执行原有的机型、材料和切片检查，出现确认窗口时需在 Studio 中处理。用 `print_job` 核实设备是否收到任务。
+
+The adapter uses Python 3 and a Unix socket restricted to the same macOS user. Studio keeps the printer session and credentials. If using a separate Studio profile, pass its same `--datadir` to the adapter. The first running editor to acquire the profile socket serves its current plate.
+
 # BambuStudio
 Bambu Studio is a cutting-edge, feature-rich slicing software.  
 It contains project-based workflows, systematically optimized slicing algorithms, and an easy-to-use graphic interface, bringing users an incredibly smooth printing experience.

@@ -566,6 +566,14 @@ public:
     void update_printer_combobox(wxCommandEvent& event);
     void on_cancel(wxCloseEvent& event);
     void show_errors(wxString& info);
+#ifdef __APPLE__
+    nlohmann::json mcp_print_plan() const;
+    void mcp_request_send(const nlohmann::json& expected);
+private:
+    unsigned long long mcp_dialog_generation = 0;
+    bool mcp_send_pending = false;
+public:
+#endif
     void on_ok_btn(wxCommandEvent& event);
     void on_add_to_queue_btn(wxCommandEvent& event);
     void on_reselect_dialog_btn_clicked(wxMouseEvent&);

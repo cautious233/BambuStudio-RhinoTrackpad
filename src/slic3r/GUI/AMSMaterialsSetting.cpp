@@ -1129,6 +1129,36 @@ sCheckFilamentInfo(PresetBundle* preset_bundle,
     return result;
 }
 
+#ifdef __APPLE__
+void studio_mcp_set_slot(MachineObject& printer, int ams, int slot, const std::string& filament, std::string rgb)
+{
+    if ((ams == VIRTUAL_TRAY_MAIN_ID || ams == VIRTUAL_TRAY_DEPUTY_ID) && slot != 0)
+        throw std::runtime_error("Use slot 0 for the external spool");
+    auto tray = printer.get_tray(ams, slot);
+    if (!tray || !tray->is_exists || tray->is_bbl || tray->is_reading(&printer))
+        throw std::runtime_error("Select an occupied, editable third-party slot");
+    auto* bundle = wxGetApp().preset_bundle;
+    auto preset = bundle->get_filament_by_filament_id(filament);
+    if (!preset || preset->nozzle_temp_range_low <= 0 || preset->nozzle_temp_range_high < preset->nozzle_temp_range_low)
+        throw std::runtime_error("Unknown filament or invalid preset temperature range");
+    std::string fid, sid;
+    auto checks = sCheckFilamentInfo(bundle, &printer, ams, slot, filament, fid, sid);
+    if (!checks.get_prohibition_items().empty() || !checks.get_critical_items().empty() ||
+        !checks.get_warning_items().empty() ||
+        ((preset->filament_type == "TPU" || preset->filament_type == "TPU-AMS") &&
+         DevPrinterConfigUtil::support_user_first_setup_tpu_check(printer.printer_type) &&
+         wxGetApp().app_config->get("usr_has_setup_tpu") != "true"))
+        throw std::runtime_error("Review the material compatibility notice in Studio");
+    rgb += "FF";
+    std::vector<std::string> colors;
+    if (printer.is_support_filament_manual_multi_color) colors.push_back(rgb);
+    auto token = printer.command_ams_filament_settings(ams, slot, fid, sid, rgb, preset->filament_type,
+            preset->nozzle_temp_range_low, preset->nozzle_temp_range_high, colors);
+    if (!token || token->GetStatus() == DevCtrlTokenStatus::SendFailed)
+        throw std::runtime_error("Studio could not dispatch the slot edit");
+}
+#endif
+
 namespace {
 
 void remember_ams_recent_filament_preset(

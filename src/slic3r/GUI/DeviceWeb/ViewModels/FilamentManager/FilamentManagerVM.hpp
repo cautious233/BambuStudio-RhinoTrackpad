@@ -43,12 +43,14 @@ private:
     // preset color palette / color names.
     nlohmann::json HandleColors(const std::string& action, const nlohmann::json& payload);
 
-    // Data builders (migrated from wgtFilaManagerPanel)
-    nlohmann::json build_spool_list();
-    nlohmann::json build_preset_options();
-    nlohmann::json build_machine_list();
-    nlohmann::json build_ams_data();
+public:
+    // Shared snapshots for the Studio device page and the local MCP client.
+    static nlohmann::json build_spool_list();
+    static nlohmann::json build_preset_options();
+    static nlohmann::json build_machine_list();
+    static nlohmann::json build_ams_data();
 
+private:
     // Cloud state helpers
     nlohmann::json build_sync_state() const;
     void publish_sync_state();

@@ -1,5 +1,8 @@
 #include "libslic3r/Technologies.hpp"
 #include "GUI_App.hpp"
+#ifdef __APPLE__
+#include "StudioMcp.hpp"
+#endif
 #include "WebViewSecurity.hpp"
 #include "BindDialog.hpp"
 #include "GUI_Init.hpp"
@@ -3064,6 +3067,7 @@ bool GUI_App::OnInit()
 int GUI_App::OnExit()
 {
 #ifdef __APPLE__
+    stop_studio_mcp();
     UnRegisterMacPowerCallBack();
 #endif
 
@@ -4006,6 +4010,10 @@ bool GUI_App::on_init_inner()
     });
 
     m_initialized = true;
+#ifdef __APPLE__
+    if (is_editor())
+        start_studio_mcp(Slic3r::data_dir());
+#endif
 
     flush_logs();
 
