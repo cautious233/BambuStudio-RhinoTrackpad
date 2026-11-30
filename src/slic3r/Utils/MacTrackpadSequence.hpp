@@ -2,30 +2,38 @@
 // with a trackpad, but not for a Magic Mouse (NSEvent.phase documentation).
 #pragma once
 
-#import <AppKit/NSEvent.h>
-
 namespace Slic3r::GUI {
+
+enum class MacScrollPhase { None, MayBegin, Began, Changed, Ended, Cancelled };
+
+struct MacScrollInput {
+    MacScrollPhase phase = MacScrollPhase::None;
+    bool precise = false;
+    bool momentum = false;
+    bool inverted = false;
+    double dx = 0, dy = 0;
+};
 
 class MacTrackpadSequence {
 public:
     enum class Action { Forward, Navigate, Ignore };
 
-    Action route(bool precise, NSEventPhase phase, NSEventPhase momentum)
+    Action route(bool precise, MacScrollPhase phase, bool momentum)
     {
         if (!precise)
             return Action::Forward;
-        if (momentum != NSEventPhaseNone)
+        if (momentum)
             return handled ? Action::Ignore : Action::Forward;
 
-        if (phase == NSEventPhaseMayBegin) {
+        if (phase == MacScrollPhase::MayBegin) {
             awaiting_begin = true;
             tracking = handled = false;
-        } else if (phase == NSEventPhaseBegan) {
+        } else if (phase == MacScrollPhase::Began) {
             tracking = awaiting_begin;
             awaiting_begin = handled = false;
-        } else if (phase != NSEventPhaseChanged) {
+        } else if (phase != MacScrollPhase::Changed) {
             awaiting_begin = tracking = false;
-            if (phase != NSEventPhaseEnded)
+            if (phase != MacScrollPhase::Ended)
                 handled = false;
             return Action::Forward;
         }

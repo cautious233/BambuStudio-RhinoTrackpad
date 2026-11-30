@@ -4604,10 +4604,6 @@ void GLCanvas3D::bind_event_handlers()
         m_canvas->Bind(wxEVT_GESTURE_ZOOM, &GLCanvas3D::on_gesture, this);
         m_canvas->Bind(wxEVT_GESTURE_ROTATE, &GLCanvas3D::on_gesture, this);
         m_canvas->EnableTouchEvents(wxTOUCH_ZOOM_GESTURE | wxTOUCH_ROTATE_GESTURE);
-#if __WXOSX__
-        m_canvas->Bind(EVT_MAC_TRACKPAD_SCROLL, &GLCanvas3D::on_trackpad_scroll, this);
-        initGestures(m_canvas->GetHandle(), m_canvas);
-#endif
     }
 }
 
@@ -4639,8 +4635,7 @@ void GLCanvas3D::unbind_event_handlers()
         m_event_handlers_bound = false;
 
 #ifdef __WXOSX__
-        initGestures(m_canvas->GetHandle(), nullptr);
-        m_canvas->Unbind(EVT_MAC_TRACKPAD_SCROLL, &GLCanvas3D::on_trackpad_scroll, this);
+        m_trackpad_sequence = {};
 #endif
         m_canvas->Unbind(wxEVT_GESTURE_PAN, &GLCanvas3D::on_gesture, this);
         m_canvas->Unbind(wxEVT_GESTURE_ZOOM, &GLCanvas3D::on_gesture, this);
@@ -5484,6 +5479,15 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
     evt.SetY(evt.GetY() * scale);
 #endif
 
+#ifdef __WXOSX__
+    const MacScrollInput scroll = currentMacScroll();
+    const auto action = m_trackpad_sequence.route(scroll.precise, scroll.phase, scroll.momentum);
+    if (action == MacTrackpadSequence::Action::Ignore)
+        return;
+    if (action == MacTrackpadSequence::Action::Navigate)
+        m_trackpad_sequence.set_handled(false);
+#endif
+
     if (wxGetApp().imgui()->update_mouse_data(evt)) {
         if (m_canvas_type == CanvasPreview) {
             IMSlider* m_layers_slider = get_gcode_viewer().get_layers_slider();
@@ -5518,6 +5522,26 @@ void GLCanvas3D::on_mouse_wheel(wxMouseEvent& evt)
             }
         }
     }
+
+#ifdef __WXOSX__
+    const bool rhino = (m_canvas_type == CanvasView3D || m_canvas_type == CanvasPreview) &&
+                       wxGetApp().app_config->get_bool("rhino_trackpad_navigation");
+    if (rhino && action == MacTrackpadSequence::Action::Navigate &&
+        !evt.CmdDown() && !evt.ControlDown() && !evt.AltDown() &&
+        !evt.LeftIsDown() && !evt.RightIsDown() && !m_mouse.dragging) {
+        const double direction = scroll.inverted ? 1.0 : -1.0;
+        navigate_trackpad(direction * scroll.dx, direction * scroll.dy, evt.ShiftDown());
+        m_trackpad_sequence.set_handled(true);
+        return;
+    }
+    // The stock Mac gesture mapping pans on Shift + precise scrolling.
+    if (scroll.precise && evt.ShiftDown() && (scroll.dx != 0 || scroll.dy != 0)) {
+        wxPanGestureEvent pan;
+        pan.SetDelta({-int(scroll.dx), -int(scroll.dy)});
+        on_gesture(pan);
+        return;
+    }
+#endif
 
     // Inform gizmos about the event so they have the opportunity to react.
     if (m_gizmos.on_mouse_wheel(evt))
@@ -5720,37 +5744,25 @@ std::string format_mouse_event_debug_message(const wxMouseEvent &evt)
 #endif /* SLIC3R_DEBUG_MOUSE_EVENTS */
 
 #ifdef __WXOSX__
-void GLCanvas3D::on_trackpad_scroll(Event<MacTrackpadScroll>& evt)
+void GLCanvas3D::navigate_trackpad(double dx, double dy, bool pan)
 {
-    if (!m_initialized || (m_canvas_type != CanvasView3D && m_canvas_type != CanvasPreview) ||
-        !wxGetApp().app_config->get_bool("rhino_trackpad_navigation")) {
-        evt.Skip();
-        return;
-    }
-    if (wxGetApp().imgui()->want_mouse() || m_mouse.dragging) {
-        evt.data.forward_to_control = true;
-        evt.Skip();
-        return;
-    }
-
-    const auto &motion = evt.data;
-    if (motion.dx == 0.0 && motion.dy == 0.0)
+    if (dx == 0.0 && dy == 0.0)
         return;
     Camera &camera = get_active_camera();
     const bool planar = camera.get_type() == Camera::EType::Ortho &&
                         camera.get_dir_forward().cwiseAbs().maxCoeff() > 1.0 - 1e-8;
-    if (motion.shift || planar) {
+    if (pan || planar) {
         const double units_per_point = get_scale() * camera.get_inv_zoom();
         camera.translate_world(units_per_point *
-            (-motion.dx * camera.get_dir_right() + motion.dy * camera.get_dir_up()));
+            (-dx * camera.get_dir_right() + dy * camera.get_dir_up()));
     } else {
         const double radians_per_point = PI * TRACKBALLSIZE / 180.0;
         const bool limit = current_printer_technology() != ptSLA;
         camera.recover_from_free_camera();
         if (const auto target = _get_camera_orbit_target())
-            camera.rotate_on_sphere_with_target(motion.dx * radians_per_point, motion.dy * radians_per_point, limit, *target);
+            camera.rotate_on_sphere_with_target(dx * radians_per_point, dy * radians_per_point, limit, *target);
         else
-            camera.rotate_on_sphere(motion.dx * radians_per_point, motion.dy * radians_per_point, limit);
+            camera.rotate_on_sphere(dx * radians_per_point, dy * radians_per_point, limit);
     }
     m_dirty = true;
     _ensure_render_fallback_running();

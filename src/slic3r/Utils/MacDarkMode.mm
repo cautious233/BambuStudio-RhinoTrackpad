@@ -11,9 +11,6 @@
 #import <WebKit/WebKit.h>
 
 #include <objc/runtime.h>
-#include "MacTrackpadSequence.hpp"
-#include <wx/weakref.h>
-#include <wx/window.h>
 
 @interface MacDarkMode : NSObject {}
 @end
@@ -450,105 +447,34 @@ bool addObserver = false;
 
 @end
 
-/* gesture handle for Canvas3D */
+namespace Slic3r::GUI {
 
-@interface wxNSCustomOpenGLView : NSOpenGLView
+// wxWidgets dispatches the wheel event synchronously, but keeps only its
+// dominant axis and rounds it. Read the original two-dimensional AppKit data.
+MacScrollInput currentMacScroll()
 {
-}
-@end
+    NSEvent *event = NSApp.currentEvent;
+    if (event.type != NSEventTypeScrollWheel)
+        return {};
 
-
-// The wx window can disappear before its NSView. Keep a weak reference per view.
-@interface BBLCanvasScroll : NSObject {
-@public
-    wxWeakRef<wxWindow> window;
-    Slic3r::GUI::MacTrackpadSequence sequence;
-}
-@end
-@implementation BBLCanvasScroll
-@end
-
-static const char canvasScrollKey = 0;
-
-@implementation wxNSCustomOpenGLView (Gesture)
-
-- (void) scrollWheel2:(NSEvent *)event
-{
-    using namespace Slic3r::GUI;
-    BBLCanvasScroll *state = objc_getAssociatedObject(self, &canvasScrollKey);
-    wxWindow *window = state ? state->window.get() : nullptr;
-    if (!window || !event.hasPreciseScrollingDeltas) {
-        [self scrollWheel2:event];
-        return;
+    MacScrollInput input;
+    switch (event.phase) {
+    case NSEventPhaseMayBegin:  input.phase = MacScrollPhase::MayBegin; break;
+    case NSEventPhaseBegan:     input.phase = MacScrollPhase::Began; break;
+    case NSEventPhaseChanged:   input.phase = MacScrollPhase::Changed; break;
+    case NSEventPhaseEnded:     input.phase = MacScrollPhase::Ended; break;
+    case NSEventPhaseCancelled: input.phase = MacScrollPhase::Cancelled; break;
+    default: break;
     }
-
-    const auto action = state->sequence.route(event.hasPreciseScrollingDeltas, event.phase, event.momentumPhase);
-    if (action == MacTrackpadSequence::Action::Ignore)
-        return;
-    if (action == MacTrackpadSequence::Action::Navigate) {
-        state->sequence.set_handled(false);
-        const NSEventModifierFlags mods = event.modifierFlags;
-        if (!(mods & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
-            && NSEvent.pressedMouseButtons == 0) {
-            const double direction = event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
-            MacTrackpadScroll data{direction * event.scrollingDeltaX, direction * event.scrollingDeltaY,
-                                   bool(mods & NSEventModifierFlagShift)};
-            Event<MacTrackpadScroll> nav(EVT_MAC_TRACKPAD_SCROLL, data, window);
-            nav.StopPropagation();
-            if (window->ProcessWindowEvent(nav)) {
-                state->sequence.set_handled(true);
-                return;
-            }
-            if (nav.data.forward_to_control) {
-                [self scrollWheel2:event];
-                return;
-            }
-        }
-    }
-
-    // Retain the stock Shift + precise scroll mapping.
-    if ((event.modifierFlags & NSEventModifierFlagShift) &&
-        (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0)) {
-        wxPanGestureEvent pan;
-        pan.SetDelta({-int(event.scrollingDeltaX), -int(event.scrollingDeltaY)});
-        if (window->ProcessWindowEvent(pan))
-            return;
-    }
-    [self scrollWheel2:event];
+    input.precise = event.hasPreciseScrollingDeltas;
+    input.momentum = event.momentumPhase != NSEventPhaseNone;
+    input.inverted = event.isDirectionInvertedFromDevice;
+    input.dx = event.scrollingDeltaX;
+    input.dy = event.scrollingDeltaY;
+    return input;
 }
 
-+ (void) load
-{
-    Method scrollWheel = class_getInstanceMethod(self, @selector(scrollWheel:));
-    Method scrollWheel2 = class_getInstanceMethod(self, @selector(scrollWheel2:));
-    // scrollWheel: can be inherited. Install an override on this class only.
-    if (class_addMethod(self, @selector(scrollWheel:), method_getImplementation(scrollWheel2),
-                        method_getTypeEncoding(scrollWheel2)))
-        class_replaceMethod(self, @selector(scrollWheel2:), method_getImplementation(scrollWheel),
-                            method_getTypeEncoding(scrollWheel));
-    else
-        method_exchangeImplementations(scrollWheel, scrollWheel2);
-}
-@end
-
-namespace Slic3r {
-namespace GUI {
-
-wxDEFINE_EVENT(EVT_MAC_TRACKPAD_SCROLL, Event<MacTrackpadScroll>);
-
-void initGestures(void *view, wxWindow *window)
-{
-    BBLCanvasScroll *state = nil;
-    if (window) {
-        state = [[BBLCanvasScroll alloc] init];
-        state->window = window;
-    }
-    objc_setAssociatedObject((NSView *)view, &canvasScrollKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [state release];
-}
-
-}
-}
+} // namespace Slic3r::GUI
 
 void StaticGroup_layoutBadge(void * group, void * badge)
 {

@@ -10,6 +10,9 @@
 #include <vector>
 
 #include "Event.hpp"
+#ifdef __WXOSX__
+#include "slic3r/Utils/MacTrackpadSequence.hpp"
+#endif
 #include "Selection.hpp"
 #include "Gizmos/GLGizmosManager.hpp"
 #include "GUI_ObjectLayers.hpp"
@@ -58,7 +61,6 @@ namespace CustomGCode { struct Item; }
 
 namespace GUI {
 
-struct MacTrackpadScroll;
 
 namespace gcode {
     class GCodeViewer;
@@ -1214,7 +1216,8 @@ public:
     void on_mouse(wxMouseEvent& evt);
     void on_gesture(wxGestureEvent& evt);
 #ifdef __WXOSX__
-    void on_trackpad_scroll(Event<MacTrackpadScroll>& evt);
+    MacTrackpadSequence m_trackpad_sequence;
+    void navigate_trackpad(double dx, double dy, bool pan);
 #endif
     void on_paint(wxPaintEvent& evt);
     void on_kill_focus(wxFocusEvent &evt);
