@@ -29632,3 +29632,9 @@ msgstr ""
 
 #~ msgid "Start the application"
 #~ msgstr "啟動應用程式"
+
+msgid "Rhino-style trackpad navigation"
+msgstr "Rhino 風格觸控板導覽"
+
+msgid "Slide two fingers to orbit, hold Shift to pan, and pinch to zoom. In axis-aligned orthographic views, sliding pans."
+msgstr "雙指滑動環繞模型，按住 Shift 平移，捏合縮放。在正交的標準正視圖中，滑動可平移視圖。"

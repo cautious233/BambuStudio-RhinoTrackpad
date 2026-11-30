@@ -2,6 +2,9 @@
 #define slic3r_MacDarkMode_hpp_
 
 #include <wx/event.h>
+#include "../GUI/Event.hpp"
+
+class wxWindow;
 
 namespace Slic3r {
 namespace GUI {
@@ -22,7 +25,13 @@ void WKWebView_clearBambulabTokenCookies();
 void WKWebView_setCrashHandler(void* web, void (*callback)(void*), void* context);
 void set_tag_when_enter_full_screen(bool isfullscreen);
 void set_title_colour_after_set_title(void * window);
-void initGestures(void * view,  wxEvtHandler * handler);
+struct MacTrackpadScroll {
+    double dx, dy; // finger displacement in AppKit points, y down
+    bool shift;
+    bool forward_to_control = false;
+};
+wxDECLARE_EVENT(EVT_MAC_TRACKPAD_SCROLL, Event<MacTrackpadScroll>);
+void initGestures(void *view, wxWindow *window);
 void openFolderForFile(wxString const & file);
 void StaticGroup_layoutBadge(void * group, void * badge);
 #endif

@@ -169,6 +169,10 @@ void AppConfig::set_defaults()
         set_bool("use_free_camera", false);
 #endif
 
+#ifdef __APPLE__
+    if (get("rhino_trackpad_navigation").empty())
+        set_bool("rhino_trackpad_navigation", true);
+#endif
     if (get("reverse_mouse_wheel_zoom").empty())
         set_bool("reverse_mouse_wheel_zoom", false);
     if (get("enable_append_color_by_sync_ams").empty())

@@ -4605,7 +4605,8 @@ void GLCanvas3D::bind_event_handlers()
         m_canvas->Bind(wxEVT_GESTURE_ROTATE, &GLCanvas3D::on_gesture, this);
         m_canvas->EnableTouchEvents(wxTOUCH_ZOOM_GESTURE | wxTOUCH_ROTATE_GESTURE);
 #if __WXOSX__
-        initGestures(m_canvas->GetHandle(), m_canvas); // for UIPanGestureRecognizer allowedScrollTypesMask
+        m_canvas->Bind(EVT_MAC_TRACKPAD_SCROLL, &GLCanvas3D::on_trackpad_scroll, this);
+        initGestures(m_canvas->GetHandle(), m_canvas);
 #endif
     }
 }
@@ -4637,6 +4638,10 @@ void GLCanvas3D::unbind_event_handlers()
         m_canvas->Unbind(wxEVT_SET_FOCUS, &GLCanvas3D::on_set_focus, this);
         m_event_handlers_bound = false;
 
+#ifdef __WXOSX__
+        initGestures(m_canvas->GetHandle(), nullptr);
+        m_canvas->Unbind(EVT_MAC_TRACKPAD_SCROLL, &GLCanvas3D::on_trackpad_scroll, this);
+#endif
         m_canvas->Unbind(wxEVT_GESTURE_PAN, &GLCanvas3D::on_gesture, this);
         m_canvas->Unbind(wxEVT_GESTURE_ZOOM, &GLCanvas3D::on_gesture, this);
         m_canvas->Unbind(wxEVT_GESTURE_ROTATE, &GLCanvas3D::on_gesture, this);
@@ -5713,6 +5718,44 @@ std::string format_mouse_event_debug_message(const wxMouseEvent &evt)
 	return out;
 }
 #endif /* SLIC3R_DEBUG_MOUSE_EVENTS */
+
+#ifdef __WXOSX__
+void GLCanvas3D::on_trackpad_scroll(Event<MacTrackpadScroll>& evt)
+{
+    if (!m_initialized || (m_canvas_type != CanvasView3D && m_canvas_type != CanvasPreview) ||
+        !wxGetApp().app_config->get_bool("rhino_trackpad_navigation")) {
+        evt.Skip();
+        return;
+    }
+    if (wxGetApp().imgui()->want_mouse() || m_mouse.dragging) {
+        evt.data.forward_to_control = true;
+        evt.Skip();
+        return;
+    }
+
+    const auto &motion = evt.data;
+    if (motion.dx == 0.0 && motion.dy == 0.0)
+        return;
+    Camera &camera = get_active_camera();
+    const bool planar = camera.get_type() == Camera::EType::Ortho &&
+                        camera.get_dir_forward().cwiseAbs().maxCoeff() > 1.0 - 1e-8;
+    if (motion.shift || planar) {
+        const double units_per_point = get_scale() * camera.get_inv_zoom();
+        camera.translate_world(units_per_point *
+            (-motion.dx * camera.get_dir_right() + motion.dy * camera.get_dir_up()));
+    } else {
+        const double radians_per_point = PI * TRACKBALLSIZE / 180.0;
+        const bool limit = current_printer_technology() != ptSLA;
+        camera.recover_from_free_camera();
+        if (const auto target = _get_camera_orbit_target())
+            camera.rotate_on_sphere_with_target(motion.dx * radians_per_point, motion.dy * radians_per_point, limit, *target);
+        else
+            camera.rotate_on_sphere(motion.dx * radians_per_point, motion.dy * radians_per_point, limit);
+    }
+    m_dirty = true;
+    _ensure_render_fallback_running();
+}
+#endif
 
 void GLCanvas3D::on_gesture(wxGestureEvent &evt)
 {

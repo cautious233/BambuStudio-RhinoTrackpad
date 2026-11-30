@@ -58,6 +58,8 @@ namespace CustomGCode { struct Item; }
 
 namespace GUI {
 
+struct MacTrackpadScroll;
+
 namespace gcode {
     class GCodeViewer;
 };
@@ -1211,6 +1213,9 @@ public:
     void on_set_color_timer(wxTimerEvent& evt);
     void on_mouse(wxMouseEvent& evt);
     void on_gesture(wxGestureEvent& evt);
+#ifdef __WXOSX__
+    void on_trackpad_scroll(Event<MacTrackpadScroll>& evt);
+#endif
     void on_paint(wxPaintEvent& evt);
     void on_kill_focus(wxFocusEvent &evt);
     void on_set_focus(wxFocusEvent& evt);

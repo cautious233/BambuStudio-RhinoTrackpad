@@ -1704,6 +1704,12 @@ wxWindow *PreferencesDialog::create_3d_tab()
     sizer->AddSpacer(FromDIP(8));
     sizer->Add(wrap_option_row(scrolled, item_zoom_to_mouse), flags);
     sizer->Add(wrap_option_row(scrolled, item_reverse_mouse_wheel_zoom), flags);
+#ifdef __APPLE__
+    auto trackpad = create_item_checkbox(_L("Rhino-style trackpad navigation"), scrolled,
+        _L("Slide two fingers to orbit, hold Shift to pan, and pinch to zoom. In axis-aligned orthographic views, sliding pans."),
+        50, "rhino_trackpad_navigation");
+    sizer->Add(wrap_option_row(scrolled, trackpad), flags);
+#endif
     sizer->Add(wrap_option_row(scrolled, item_drag_to_move), flags);
 
     // ---- Import Settings ----
@@ -2142,6 +2148,9 @@ void PreferencesDialog::on_reset_preferences()
         "sync_system_preset",
         "zoom_to_mouse",
         "reverse_mouse_wheel_zoom",
+#ifdef __APPLE__
+        "rhino_trackpad_navigation",
+#endif
         "canvas_drag_to_move",
         "enable_assemble_view_preview",
         "grabber_size_factor",

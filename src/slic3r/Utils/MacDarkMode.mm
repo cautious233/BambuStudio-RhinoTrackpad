@@ -11,6 +11,9 @@
 #import <WebKit/WebKit.h>
 
 #include <objc/runtime.h>
+#include "MacTrackpadSequence.hpp"
+#include <wx/weakref.h>
+#include <wx/window.h>
 
 @interface MacDarkMode : NSObject {}
 @end
@@ -455,84 +458,93 @@ bool addObserver = false;
 @end
 
 
+// The wx window can disappear before its NSView. Keep a weak reference per view.
+@interface BBLCanvasScroll : NSObject {
+@public
+    wxWeakRef<wxWindow> window;
+    Slic3r::GUI::MacTrackpadSequence sequence;
+}
+@end
+@implementation BBLCanvasScroll
+@end
+
+static const char canvasScrollKey = 0;
+
 @implementation wxNSCustomOpenGLView (Gesture)
-
-wxEvtHandler * _gestureHandler = nullptr;
-
-- (void) onGestureMove: (NSPanGestureRecognizer*) gesture
-{
-    wxPanGestureEvent evt;
-    NSPoint tr = [gesture translationInView: self];
-    evt.SetDelta({(int) tr.x, (int) tr.y});
-    [self postEvent:evt withGesture:gesture];
-}
-
-- (void) onGestureScale: (NSMagnificationGestureRecognizer*) gesture
-{
-    wxZoomGestureEvent evt;
-    evt.SetZoomFactor(gesture.magnification + 1.0);
-    [self postEvent:evt withGesture:gesture];
-}
-
-- (void) onGestureRotate: (NSRotationGestureRecognizer*) gesture
-{
-    wxRotateGestureEvent evt;
-    evt.SetRotationAngle(-gesture.rotation);
-    [self postEvent:evt withGesture:gesture];
-}
-
-- (void) postEvent: (wxGestureEvent &) evt withGesture: (NSGestureRecognizer* ) gesture
-{
-    NSPoint pos = [gesture locationInView: self];
-    evt.SetPosition({(int) pos.x, (int) pos.y});
-    if (gesture.state == NSGestureRecognizerStateBegan)
-        evt.SetGestureStart();
-    else if (gesture.state == NSGestureRecognizerStateEnded)
-        evt.SetGestureEnd();
-    _gestureHandler->ProcessEvent(evt);
-}
 
 - (void) scrollWheel2:(NSEvent *)event
 {
-    bool shiftDown = [event modifierFlags] & NSShiftKeyMask;
-    if (_gestureHandler && shiftDown && event.hasPreciseScrollingDeltas) {
-        wxPanGestureEvent evt;
-        evt.SetDelta({-(int)[event scrollingDeltaX], -	(int)[event scrollingDeltaY]});
-        _gestureHandler->ProcessEvent(evt);
-    } else {
-        [self scrollWheel2: event];
+    using namespace Slic3r::GUI;
+    BBLCanvasScroll *state = objc_getAssociatedObject(self, &canvasScrollKey);
+    wxWindow *window = state ? state->window.get() : nullptr;
+    if (!window || !event.hasPreciseScrollingDeltas) {
+        [self scrollWheel2:event];
+        return;
     }
+
+    const auto action = state->sequence.route(event.hasPreciseScrollingDeltas, event.phase, event.momentumPhase);
+    if (action == MacTrackpadSequence::Action::Ignore)
+        return;
+    if (action == MacTrackpadSequence::Action::Navigate) {
+        state->sequence.set_handled(false);
+        const NSEventModifierFlags mods = event.modifierFlags;
+        if (!(mods & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
+            && NSEvent.pressedMouseButtons == 0) {
+            const double direction = event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
+            MacTrackpadScroll data{direction * event.scrollingDeltaX, direction * event.scrollingDeltaY,
+                                   bool(mods & NSEventModifierFlagShift)};
+            Event<MacTrackpadScroll> nav(EVT_MAC_TRACKPAD_SCROLL, data, window);
+            nav.StopPropagation();
+            if (window->ProcessWindowEvent(nav)) {
+                state->sequence.set_handled(true);
+                return;
+            }
+            if (nav.data.forward_to_control) {
+                [self scrollWheel2:event];
+                return;
+            }
+        }
+    }
+
+    // Retain the stock Shift + precise scroll mapping.
+    if ((event.modifierFlags & NSEventModifierFlagShift) &&
+        (event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0)) {
+        wxPanGestureEvent pan;
+        pan.SetDelta({-int(event.scrollingDeltaX), -int(event.scrollingDeltaY)});
+        if (window->ProcessWindowEvent(pan))
+            return;
+    }
+    [self scrollWheel2:event];
 }
 
 + (void) load
 {
-    Method scrollWheel = class_getInstanceMethod([wxNSCustomOpenGLView class], @selector(scrollWheel:));
-    Method scrollWheel2 = class_getInstanceMethod([wxNSCustomOpenGLView class], @selector(scrollWheel2:));
-    method_exchangeImplementations(scrollWheel, scrollWheel2);
+    Method scrollWheel = class_getInstanceMethod(self, @selector(scrollWheel:));
+    Method scrollWheel2 = class_getInstanceMethod(self, @selector(scrollWheel2:));
+    // scrollWheel: can be inherited. Install an override on this class only.
+    if (class_addMethod(self, @selector(scrollWheel:), method_getImplementation(scrollWheel2),
+                        method_getTypeEncoding(scrollWheel2)))
+        class_replaceMethod(self, @selector(scrollWheel2:), method_getImplementation(scrollWheel),
+                            method_getTypeEncoding(scrollWheel));
+    else
+        method_exchangeImplementations(scrollWheel, scrollWheel2);
 }
-
-- (void) initGesturesWithHandler: (wxEvtHandler*) handler
-{
-//    NSPanGestureRecognizer * pan = [[NSPanGestureRecognizer alloc] initWithTarget: self action: @selector(onGestureMove:)];
-//    pan.numberOfTouchesRequired = 2;
-//    pan.allowedTouchTypes = 0;
-//    NSMagnificationGestureRecognizer * magnification = [[NSMagnificationGestureRecognizer alloc] initWithTarget: self action: @selector(onGestureScale:)];
-//    NSRotationGestureRecognizer * rotation = [[NSRotationGestureRecognizer alloc] initWithTarget: self action: @selector(onGestureRotate:)];
-//    [self addGestureRecognizer:pan];
-//    [self addGestureRecognizer:magnification];
-//    [self addGestureRecognizer:rotation];
-    _gestureHandler = handler;
-}
-
 @end
 
 namespace Slic3r {
 namespace GUI {
 
-void initGestures(void * view,  wxEvtHandler * handler)
+wxDEFINE_EVENT(EVT_MAC_TRACKPAD_SCROLL, Event<MacTrackpadScroll>);
+
+void initGestures(void *view, wxWindow *window)
 {
-    wxNSCustomOpenGLView * glView = (wxNSCustomOpenGLView *) view;
-    [glView initGesturesWithHandler: handler];
+    BBLCanvasScroll *state = nil;
+    if (window) {
+        state = [[BBLCanvasScroll alloc] init];
+        state->window = window;
+    }
+    objc_setAssociatedObject((NSView *)view, &canvasScrollKey, state, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [state release];
 }
 
 }
